@@ -64,6 +64,7 @@ extern "system" {
     fn GdipDrawArc(graphics: usize, pen: usize, x: f32, y: f32, w: f32, h: f32, start: f32, sweep: f32) -> i32;
     fn GdipDrawLine(graphics: usize, pen: usize, x1: f32, y1: f32, x2: f32, y2: f32) -> i32;
     fn GdipFillEllipse(graphics: usize, brush: usize, x: f32, y: f32, w: f32, h: f32) -> i32;
+    fn GdipAddPathLine(path: usize, x1: f32, y1: f32, x2: f32, y2: f32) -> i32;
 }
 
 unsafe fn add_round_rect(path: usize, x: f32, y: f32, w: f32, h: f32, r: f32) {
@@ -250,6 +251,41 @@ unsafe fn draw_icon(hdc: HDC, x: i32, cy: i32, kind: DeviceKind, color: COLORREF
     GdipDeleteGraphics(g);
 }
 
+unsafe fn draw_charging_bolt(hdc: HDC, x: i32, cy: i32, color: COLORREF) {
+    let mut g: usize = 0;
+    if GdipCreateFromHDC(hdc, &mut g) != 0 || g == 0 {
+        return;
+    }
+    GdipSetSmoothingMode(g, 4);
+    let mut brush: usize = 0;
+    GdipCreateSolidFill(colorref_to_argb(color), &mut brush);
+    let mut path: usize = 0;
+    GdipCreatePath(0, &mut path);
+
+    let fx = x as f32;
+    let fcy = cy as f32;
+    // Rayo estilizado de ~7x12 px
+    let pts = [
+        (fx + 4.5, fcy - 6.0),
+        (fx + 0.0, fcy + 0.5),
+        (fx + 3.2, fcy + 0.5),
+        (fx + 1.8, fcy + 6.0),
+        (fx + 7.0, fcy - 1.0),
+        (fx + 3.6, fcy - 1.0),
+    ];
+    for w in pts.windows(2) {
+        GdipAddPathLine(path, w[0].0, w[0].1, w[1].0, w[1].1);
+    }
+    GdipClosePathFigure(path);
+    GdipFillPath(g, brush, path);
+
+    GdipDeletePath(path);
+    if brush != 0 {
+        GdipDeleteBrush(brush);
+    }
+    GdipDeleteGraphics(g);
+}
+
 unsafe fn paint_window(hwnd: HWND, state: &AppState) {
     let mut ps: PAINTSTRUCT = std::mem::zeroed();
     let hdc = BeginPaint(hwnd, &mut ps);
@@ -317,7 +353,6 @@ unsafe fn paint_window(hwnd: HWND, state: &AppState) {
             x += 19;
 
             let label = match dev.battery_pct {
-                Some(p) if dev.charge_state == ChargeState::Charging => format!("{p}%+"),
                 Some(p) => format!("{p}%"),
                 None => "--".to_string(),
             };
@@ -326,7 +361,7 @@ unsafe fn paint_window(hwnd: HWND, state: &AppState) {
             let mut trc = RECT {
                 left: x,
                 top: 0,
-                right: x + 46,
+                right: x + 42,
                 bottom: h,
             };
             DrawTextW(
@@ -336,7 +371,18 @@ unsafe fn paint_window(hwnd: HWND, state: &AppState) {
                 &mut trc,
                 DT_VCENTER | DT_SINGLELINE | DT_NOCLIP,
             );
-            x += 44;
+            let text_w = match dev.battery_pct {
+                Some(100) => 38,
+                Some(p) if p >= 10 => 32,
+                _ => 26,
+            };
+            x += text_w;
+            if dev.charge_state == ChargeState::Charging {
+                draw_charging_bolt(hdc, x, cy, rgb(250, 204, 21));
+                x += 12;
+            } else {
+                x += 8;
+            }
         }
     }
 
@@ -375,28 +421,51 @@ unsafe extern "system" fn wnd_proc(
         WM_TIMER => {
             if !state_ptr.is_null() {
                 let st = &mut *state_ptr;
-                let count = st.devices.lock().unwrap_or_else(|e| e.into_inner()).len();
-                if count > 0 && count != st.last_count {
-                    st.last_count = count;
-                    let new_w = (14 + count as i32 * 63).clamp(100, 520);
+                let devs = st.devices.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let count = devs.len();
+                if count > 0 {
+                    let mut needed_w = 12i32;
+                    for d in &devs {
+                        let text_w = match d.battery_pct {
+                            Some(100) => 38,
+                            Some(p) if p >= 10 => 32,
+                            _ => 26,
+                        };
+                        let extra = if d.charge_state == ChargeState::Charging { 12 } else { 8 };
+                        needed_w += 19 + text_w + extra;
+                    }
+                    let new_w = needed_w.clamp(100, 560);
                     let mut rc: RECT = std::mem::zeroed();
                     GetWindowRect(hwnd, &mut rc);
-                    let h = (rc.bottom - rc.top).max(36);
-                    let new_x = rc.right - new_w;
-                    SetWindowPos(
-                        hwnd,
-                        HWND_TOPMOST,
-                        new_x,
-                        rc.top,
-                        new_w,
-                        h,
-                        SWP_NOACTIVATE,
-                    );
-                    let rgn = CreateRoundRectRgn(0, 0, new_w + 1, h + 1, 14, 14);
-                    SetWindowRgn(hwnd, rgn, 1);
-                    save_window_state(hwnd);
+                    let cur_w = rc.right - rc.left;
+                    if count != st.last_count || (new_w - cur_w).abs() >= 4 {
+                        st.last_count = count;
+                        let h = (rc.bottom - rc.top).max(36);
+                        let new_x = rc.right - new_w;
+                        SetWindowPos(
+                            hwnd,
+                            HWND_TOPMOST,
+                            new_x,
+                            rc.top,
+                            new_w,
+                            h,
+                            SWP_NOACTIVATE,
+                        );
+                        let rgn = CreateRoundRectRgn(0, 0, new_w + 1, h + 1, 14, 14);
+                        SetWindowRgn(hwnd, rgn, 1);
+                        save_window_state(hwnd);
+                    } else {
+                        SetWindowPos(
+                            hwnd,
+                            HWND_TOPMOST,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                        );
+                    }
                 } else {
-                    // Re-afirmar siempre encima de la barra de tareas sin robar foco
                     SetWindowPos(
                         hwnd,
                         HWND_TOPMOST,
