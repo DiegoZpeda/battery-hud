@@ -30,18 +30,13 @@ fn read_ajazz_aj159_pro(api: &HidApi) -> Option<PeripheralStatus> {
                     let mut resp = [0u8; 65];
                     resp[0] = 0x00;
                     if let Ok(n) = handle.get_feature_report(&mut resp) {
-                        if n >= 6 && resp[3] <= 100 && resp[4] == 1 {
-                            let charge_state = if resp[5] == 0x00 {
-                                ChargeState::Charging
-                            } else {
-                                ChargeState::Discharging
-                            };
+                        if n >= 5 && resp[3] <= 100 && resp[4] == 1 {
                             return Some(PeripheralStatus {
                                 id: "usb:3151:402d".to_string(),
                                 name: "AJAZZ AJ159 PRO".to_string(),
                                 kind: DeviceKind::Mouse,
                                 battery_pct: Some(resp[3]),
-                                charge_state,
+                                charge_state: ChargeState::Discharging,
                                 connection: "2.4 GHz 8K".to_string(),
                                 source: "AJAZZ HID (0xF7)".to_string(),
                             });
