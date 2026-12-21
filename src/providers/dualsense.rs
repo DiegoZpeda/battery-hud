@@ -33,6 +33,11 @@ fn parse_dualsense_battery(buf: &[u8], len: usize) -> Option<(u8, ChargeState, &
         _ => return None,
     };
 
+    // En DualSense recién conectado por BT, buf[54] puede llegar en 0x00 hasta leer Feature 0x05
+    if bat_byte == 0x00 {
+        return None;
+    }
+
     let level = bat_byte & 0x0F;
     let state_nibble = (bat_byte & 0xF0) >> 4;
 
@@ -82,17 +87,22 @@ pub fn scan(api: &HidApi, cache: &mut HashMap<String, PeripheralStatus>) -> Vec<
         let mut parsed = None;
         if let Ok(handle) = dev.open_device(api) {
             let mut buf = [0u8; 78];
-            // Intentar leer un input report con timeout corto
             if let Ok(n) = handle.read_timeout(&mut buf, 120) {
                 parsed = parse_dualsense_battery(&buf, n);
             }
-            // Si por BT aún no ha mandado 0x31, intentar feature report 0x05 (habilita reportes extendidos en DualSense)
+            // Si aún no hay lectura válida (o llegó 0x00 sin inicializar), pedir Feature 0x05
+            // para habilitar reportes extendidos 0x31 con batería real en Bluetooth
             if parsed.is_none() {
                 let mut feat = [0u8; 64];
                 feat[0] = 0x05;
                 let _ = handle.get_feature_report(&mut feat);
-                if let Ok(n) = handle.read_timeout(&mut buf, 120) {
-                    parsed = parse_dualsense_battery(&buf, n);
+                for _ in 0..3 {
+                    if let Ok(n) = handle.read_timeout(&mut buf, 120) {
+                        parsed = parse_dualsense_battery(&buf, n);
+                        if parsed.is_some() {
+                            break;
+                        }
+                    }
                 }
             }
         }
