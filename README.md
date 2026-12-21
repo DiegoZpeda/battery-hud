@@ -35,7 +35,11 @@ Lectura directa por HID (Bluetooth o USB), incluyendo estado de carga:
 - **PS5 DualSense Edge** (`VID 054C : PID 0DF2`)
 - **PS4 DualShock 4** (`VID 054C : PID 05C4` / `09CC`)
 
-### 3. Dongles 2.4 GHz propietarios soportados
+### 3. Mandos Xbox (`XInput`)
+Lectura nativa mediante `xinput1_4.dll` (por Adaptador Inalámbrico Xbox 2.4 GHz, Bluetooth o USB):
+- **Xbox One / Xbox Series X|S / Xbox 360** (reporta niveles aproximados: `10%`, `35%`, `70%`, `100%`, según los 4 tramos estándar de XInput).
+
+### 4. Dongles 2.4 GHz propietarios soportados
 - **AJAZZ AJ159 PRO** (`VID 3151 : PID 402D`, receptor 2.4 GHz 8K)
 - **MCHOSE V9 PRO** (`VID 291D : PID 385D`, receptor 2.4 GHz)
 
@@ -48,7 +52,8 @@ Lectura directa por HID (Bluetooth o USB), incluyendo estado de carga:
 3. **Dispositivos en reposo profundo:** Si un periférico 2.4 GHz entra en modo suspensión/apagado, el dongle deja de reportar batería hasta que el dispositivo vuelve a activarse.
 4. **Conflictos exclusivos de HID:** Si el software oficial del fabricante (ej. `MCHOSE HUB` o `AJAZZ Driver`) está abierto al mismo tiempo consultando el dongle, puede haber lecturas puntuales que tarden o fallen hasta el siguiente ciclo (cada 5 segundos).
 5. **Estado de carga en Windows PnP:** Algunos dispositivos Bluetooth estándar solo reportan el porcentaje a Windows, sin indicar si están cargando o descargando.
-6. **Juegos en pantalla completa exclusiva:** En modo *Fullscreen Exclusive* real, Windows prioriza la superficie del juego sobre ventanas flotantes `TOPMOST` (en *Borderless Windowed* sí permanece visible).
+6. **Precisión en mandos Xbox (`XInput`):** La API XInput de Windows solo expone 4 niveles de carga (*Empty, Low, Medium, Full*), por lo que en adaptador 2.4 GHz se muestran como `10%`, `35%`, `70%` o `100%` (por Bluetooth puede mostrar porcentaje exacto si el driver lo reporta a Windows).
+7. **Juegos en pantalla completa exclusiva:** En modo *Fullscreen Exclusive* real, Windows prioriza la superficie del juego sobre ventanas flotantes `TOPMOST` (en *Borderless Windowed* sí permanece visible).
 
 ---
 
@@ -94,7 +99,8 @@ battery-hud/
 │       ├── mod.rs          # Orquestador de lectores
 │       ├── pnp_battery.rs  # Lector nativo Windows PnP / Bluetooth
 │       ├── dualsense.rs    # Lector HID para DualSense / DualShock 4
-│       └── usb_hid.rs      # Lectores HID 2.4 GHz (AJAZZ AJ159 PRO, MCHOSE V9 PRO)
+│       ├── usb_hid.rs      # Lectores HID 2.4 GHz (AJAZZ AJ159 PRO, MCHOSE V9 PRO)
+│       └── xbox.rs         # Lector XInput para mandos Xbox
 ├── build.rs            # Compila el recurso .rc con windres
 ├── Cargo.toml
 ├── LICENSE
