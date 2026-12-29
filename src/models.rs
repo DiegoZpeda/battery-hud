@@ -29,6 +29,8 @@ impl DeviceKind {
         } else if lower.contains("keyboard")
             || lower.contains("atom")
             || lower.contains("teclado")
+            || lower.contains("aula")
+            || lower.contains("s75")
         {
             DeviceKind::Keyboard
         } else if lower.contains("mouse")

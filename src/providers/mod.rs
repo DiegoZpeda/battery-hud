@@ -22,7 +22,7 @@ pub fn collect_all(
         // 2. Controles Sony DualSense / DualShock por HID
         results.extend(dualsense::scan(hid, cache));
 
-        // 3. Periféricos inalámbricos 2.4 GHz (AJAZZ AJ159 PRO, MCHOSE V9 PRO)
+        // 3. Periféricos inalámbricos 2.4 GHz (AJAZZ AJ159 PRO, MCHOSE V9 PRO, AULA S75 PRO)
         results.extend(usb_hid::scan(hid, &results));
     }
 
